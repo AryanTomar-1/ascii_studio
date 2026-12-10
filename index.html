@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111311">
+  <title>Glyph Studio — media made of characters</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="Glyph Studio home"><span class="brand-mark">G<span>.</span></span><span>GLYPH <strong>STUDIO</strong></span></a>
+    <span class="top-note"><span class="online-dot"></span> A LITTLE TOOL FOR BIG IDEAS</span>
+    <a class="top-link" href="#how">How it works <span aria-hidden="true">↗</span></a>
+  </header>
+
+  <main>
+    <section class="intro">
+      <div>
+        <p class="eyebrow"><span class="star" aria-hidden="true">✳</span> YOUR MEDIA, REIMAGINED</p>
+        <h1>Make a little <em>character.</em></h1>
+        <p class="intro-copy">Turn your favorite photos and videos into art made entirely of text. A little retro, a lot of personality.</p>
+      </div>
+      <div class="intro-stamp" aria-hidden="true"><span>MADE OF<br>CHARACTERS</span><strong>✳</strong><small>NO. 001 / ∞</small></div>
+    </section>
+
+    <section class="workspace" aria-label="ASCII editor">
+      <aside class="controls">
+        <div class="section-heading"><span class="step-number">01</span><div><h2>Start with a file</h2><p>The good stuff goes here.</p></div></div>
+        <label class="dropzone" id="dropzone" for="file-input">
+          <input id="file-input" type="file" accept="image/*,video/*" aria-describedby="upload-limits">
+          <span class="upload-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 16V4m-4 4 4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg></span>
+          <strong>Drop your file here</strong>
+          <span>or <span class="browse">browse files</span></span>
+          <small id="upload-limits">IMAGE OR VIDEO<br>VIDEO: MAX 50 MB / 5 MIN</small>
+        </label>
+        <div class="file-info" id="file-info" hidden><span class="file-icon" aria-hidden="true">↳</span><div><strong id="file-name"></strong><small id="file-details"></small></div><button id="remove" class="icon-button" type="button" aria-label="Remove file">×</button></div>
+
+        <div class="control-divider"></div>
+        <div class="section-heading"><span class="step-number">02</span><div><h2>Make it yours</h2><p>A few little adjustments.</p></div></div>
+        <fieldset id="settings" disabled>
+          <div class="setting-label"><label for="frame-ratio">Frame shape</label></div>
+          <select id="frame-ratio">
+            <option value="original">Original</option>
+            <option value="1">Square (1:1)</option>
+            <option value="1.7777777777777777">Landscape (16:9)</option>
+            <option value="0.5625">Portrait (9:16)</option>
+            <option value="1.3333333333333333">Classic (4:3)</option>
+          </select>
+          <div class="setting-label style-label"><label for="frame-fit">Fit in frame</label></div>
+          <select id="frame-fit">
+            <option value="contain">Show whole image</option>
+            <option value="cover">Fill frame (crop edges)</option>
+          </select>
+          <p class="format-help">Output: <output id="frame-dimensions" aria-live="polite">—</output></p>
+          <div class="setting-label style-label"><label for="density">Detail</label><output id="density-value" for="density">160</output></div>
+          <input id="density" class="range" type="range" min="50" max="240" step="10" value="160">
+          <div class="range-labels"><span>LESS</span><span>MORE</span></div>
+          <div class="setting-label style-label"><label for="contrast">Contrast</label><output id="contrast-value" for="contrast">100%</output></div>
+          <input id="contrast" class="range" type="range" min="50" max="200" step="10" value="100">
+          <div class="range-labels"><span>SOFTER</span><span>STRONGER</span></div>
+          <div class="setting-label style-label"><label for="tone">Character color</label></div>
+          <select id="tone"><option value="cream">Warm ivory</option><option value="green">Terminal green</option><option value="color">Original colors</option></select>
+          <label class="switch-row" for="invert"><span><strong>Invert tones</strong><small>Flip light and dark</small></span><input id="invert" type="checkbox" role="switch"><span class="switch" aria-hidden="true"></span></label>
+          <div id="video-format-setting" hidden>
+            <div class="setting-label style-label"><label for="video-format">Video format</label></div>
+            <select id="video-format" aria-describedby="format-help"><option value="webm">WebM</option><option value="mp4">MP4</option></select>
+            <p id="format-help" class="format-help"></p>
+          </div>
+        </fieldset>
+        <div class="privacy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 3 4 6v5c0 5 3.2 8.3 8 10 4.8-1.7 8-5 8-10V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg><p><strong>Just between us.</strong><br>Your files stay on your device.</p></div>
+      </aside>
+
+      <div class="preview-panel">
+        <div class="preview-top"><div><span class="preview-dot"></span><strong>THE PREVIEW</strong><span class="preview-separator">/</span><span id="preview-label">WAITING FOR YOUR FILE</span></div><span class="preview-corner">✳ &nbsp; LIVE CANVAS</span></div>
+        <div class="canvas-wrap" id="canvas-wrap">
+          <div class="empty-state" id="empty-state">
+            <div class="artwork" aria-hidden="true"><div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div><div class="art-core"><span>✳</span></div><i class="art-plus plus-one">+</i><i class="art-plus plus-two">+</i><span class="art-coordinate">* &nbsp; . &nbsp; + &nbsp; . &nbsp; *</span></div>
+            <h3>A blank canvas, for now.</h3>
+            <p>Add a photo or video to see the magic happen.</p>
+          </div>
+          <canvas id="canvas" aria-label="ASCII art preview" hidden></canvas>
+        </div>
+        <div class="preview-bottom">
+          <div class="preview-meta"><span class="meta-icon" aria-hidden="true">✳</span><div><strong id="status-title">READY WHEN YOU ARE</strong><span id="status-detail">Your masterpiece starts with a file.</span></div></div>
+          <div class="preview-actions">
+            <button type="button" class="secondary-button" id="play" hidden><span id="play-icon" aria-hidden="true">▶</span> <span id="play-label">Play</span></button>
+            <button type="button" class="primary-button" id="download" disabled><span id="download-label">Download artwork</span><span aria-hidden="true">↗</span></button>
+          </div>
+        </div>
+        <div class="progress-area" id="progress-area" hidden><div class="progress-copy"><span id="progress-label">Preparing your video…</span><button type="button" id="cancel" class="text-button">Cancel</button></div><progress id="progress" max="100" value="0"></progress></div>
+        <p class="message" id="message" role="status" aria-live="polite"></p>
+      </div>
+    </section>
+
+    <section class="bottom-note" id="how"><div><span class="bottom-index">A NOTE FROM THE STUDIO</span><h2>Old school pixels.<br><em>New school magic.</em></h2></div><p>Choose your media, find your look, and take it with you. Photos save as PNG; videos record in real time as WebM or MP4, with their original audio where supported.</p><span class="bottom-star" aria-hidden="true">✳</span></section>
+  </main>
+  <footer><span>GLYPH STUDIO © 2026</span><span>DEVELOPED BY ARYAN TOMAR &nbsp; ✳</span></footer>
+  <video id="source-video" playsinline preload="auto" hidden></video>
+</body>
+</html>
