@@ -1,0 +1,10 @@
+{
+  "private": true,
+  "scripts": {
+    "build": "node -e \"require('node:fs').copyFileSync('node_modules/mediabunny/dist/bundles/mediabunny.min.cjs', 'mediabunny.min.js')\"",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "mediabunny": "1.66.6"
+  }
+}

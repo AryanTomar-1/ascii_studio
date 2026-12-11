@@ -5,6 +5,7 @@ const fileInput = $("file-input");
 const dropzone = $("dropzone");
 const video = $("source-video");
 const canvas = $("canvas");
+const canvasViewport = $("canvas-viewport");
 const context = canvas.getContext("2d");
 const sample = document.createElement("canvas");
 const sampleContext = sample.getContext("2d", { willReadFrequently: true });
@@ -15,6 +16,7 @@ const contrast = $("contrast");
 const tone = $("tone");
 const invert = $("invert");
 const videoFormat = $("video-format");
+const videoFps = $("video-fps");
 const downloadButton = $("download");
 const playButton = $("play");
 const settings = $("settings");
@@ -24,14 +26,10 @@ const cellWidth = 8;
 const cellHeight = 14;
 const maxVideoBytes = 50 * 1000 * 1000;
 const maxVideoDuration = 5 * 60;
-const maxOutputHeight = 2160;
+const maxOutputHeight = 3840;
 const maxGridRows = 1000;
-const frameInterval = 1000 / 30;
 const background = "#101510";
-const videoTypes = {
-  webm: ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"],
-  mp4: ["video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4;codecs=avc1,mp4a.40.2"]
-};
+const zoomLevels = [100, 150, 200, 300, 400, 600, 800];
 const useVideoFrameCallback = typeof video.requestVideoFrameCallback === "function"
   && typeof video.cancelVideoFrameCallback === "function";
 
@@ -41,10 +39,9 @@ let fileName = "";
 let loading = false;
 let recording = null;
 let cancelRequested = false;
-let audioContext = null;
-let audioSource = null;
 let animation = null;
 let lastFrame = 0;
+let zoomIndex = 0;
 
 function showMessage(text) {
   message.textContent = text;
@@ -60,24 +57,26 @@ function updateControls() {
   playButton.hidden = !media || media.kind !== "video";
   $("video-format-setting").hidden = !media || media.kind !== "video";
   $("progress-area").hidden = !recording;
+  $("zoom-controls").hidden = !media;
 }
 
-function supportedVideoType(format) {
-  if (!window.MediaRecorder || !canvas.captureStream || !window.AudioContext) return undefined;
-  return videoTypes[format].find((type) => MediaRecorder.isTypeSupported(type));
+function updatePreviewZoom() {
+  const width = canvasViewport.clientWidth;
+  const height = canvasViewport.clientHeight;
+  $("zoom-value").textContent = `${zoomLevels[zoomIndex]}%`;
+  $("zoom-out").disabled = zoomIndex === 0;
+  $("zoom-in").disabled = zoomIndex === zoomLevels.length - 1;
+  $("zoom-reset").disabled = zoomIndex === 0;
+  if (!media || !width || !height) return;
+  const fit = Math.min(1, width / canvas.width, height / canvas.height, 600 / canvas.height);
+  const scale = fit * zoomLevels[zoomIndex] / 100;
+  canvas.style.width = `${canvas.width * scale}px`;
+  canvas.style.height = `${canvas.height * scale}px`;
 }
 
-for (const option of videoFormat.options) {
-  option.disabled = !supportedVideoType(option.value);
-  if (option.disabled) option.textContent += " (not supported)";
-}
-if (videoFormat.selectedOptions[0].disabled) {
-  const supported = Array.from(videoFormat.options).find((option) => !option.disabled);
-  if (supported) videoFormat.value = supported.value;
-}
-$("format-help").textContent = videoFormat.options[1].disabled
-  ? "MP4 export is not supported by this browser. Try a recent Chrome or Edge."
-  : "Available formats depend on your browser.";
+new ResizeObserver(updatePreviewZoom).observe(canvasViewport);
+
+$("format-help").textContent = "Export support depends on your browser and the video's codecs.";
 
 function stopAnimation() {
   if (animation !== null) {
@@ -102,6 +101,11 @@ function clearMedia() {
   objectUrl = null;
   media = null;
   fileName = "";
+  zoomIndex = 0;
+  canvasViewport.hidden = true;
+  canvasViewport.scrollLeft = 0;
+  canvasViewport.scrollTop = 0;
+  updatePreviewZoom();
   canvas.hidden = true;
   $("empty-state").hidden = false;
   $("file-info").hidden = true;
@@ -166,19 +170,21 @@ async function loadFile(file) {
       if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
         await waitForMedia(video, "loadeddata");
       }
-      media = { kind: "video", source: video, width: video.videoWidth, height: video.videoHeight };
+      media = { kind: "video", source: video, file, width: video.videoWidth, height: video.videoHeight };
     }
     if (!media.width || !media.height) throw new Error("This file has no image dimensions.");
     $("file-name").textContent = file.name;
     $("file-details").textContent = `${media.kind.toUpperCase()} · ${media.width} × ${media.height}`;
     $("file-info").hidden = false;
     $("empty-state").hidden = true;
+    canvasViewport.hidden = false;
     canvas.hidden = false;
     $("preview-label").textContent = media.kind === "video" ? "VIDEO LOADED" : "IMAGE LOADED";
     $("status-title").textContent = "LOOKING GOOD";
     $("status-detail").textContent = media.kind === "video" ? "Press play to preview your video." : "Your artwork is ready to save.";
     $("download-label").textContent = media.kind === "video" ? "Export video" : "Download PNG";
     renderFrame();
+    updatePreviewZoom();
     showMessage("");
   } catch (error) {
     clearMedia();
@@ -189,14 +195,14 @@ async function loadFile(file) {
   }
 }
 
-function renderFrame() {
+function renderFrame(videoSample) {
   if (!media) return;
   const ratio = frameRatio.value === "original" ? media.width / media.height : Number(frameRatio.value);
   const maxColumnsByRows = Math.floor(maxGridRows * cellHeight * ratio / cellWidth);
   const cols = Math.max(1, Math.min(Number(density.value), maxColumnsByRows));
   const gridWidth = cols * cellWidth;
   const gridHeight = Math.min(maxGridRows * cellHeight, gridWidth / ratio);
-  const outputScale = Math.min(1, maxOutputHeight / gridHeight);
+  const outputScale = Math.min(2, maxOutputHeight / gridHeight);
   const width = Math.max(2, Math.round(gridWidth * outputScale / 2) * 2);
   const height = Math.min(maxOutputHeight, Math.max(2, Math.round(gridHeight * outputScale / 2) * 2));
   const rows = Math.ceil(gridHeight / cellHeight);
@@ -207,6 +213,7 @@ function renderFrame() {
     sample.height = rows;
     canvas.width = width;
     canvas.height = height;
+    updatePreviewZoom();
   }
   sampleContext.fillStyle = background;
   sampleContext.fillRect(0, 0, cols, rows);
@@ -218,10 +225,14 @@ function renderFrame() {
   const imageHeight = media.height * scale;
   const left = (gridWidth - imageWidth) / 2;
   const top = (gridHeight - imageHeight) / 2;
-  sampleContext.drawImage(
-    media.source, left / cellWidth, top / cellHeight,
-    imageWidth / cellWidth, imageHeight / cellHeight
-  );
+  if (videoSample) {
+    videoSample.draw(sampleContext, left / cellWidth, top / cellHeight, imageWidth / cellWidth, imageHeight / cellHeight);
+  } else {
+    sampleContext.drawImage(
+      media.source, left / cellWidth, top / cellHeight,
+      imageWidth / cellWidth, imageHeight / cellHeight
+    );
+  }
   const pixels = sampleContext.getImageData(0, 0, cols, rows).data;
   context.setTransform(1, 0, 0, 1, 0, 0);
   context.fillStyle = background;
@@ -231,10 +242,18 @@ function renderFrame() {
   context.textBaseline = "top";
   const fixedColor = tone.value === "green" ? "#d5ec8e" : "#f0dccc";
   const contrastFactor = Number(contrast.value) / 100;
+  const batchRows = media.kind === "video" && tone.value !== "color" && "letterSpacing" in context;
+  if (batchRows) {
+    context.letterSpacing = "0px";
+    context.fontKerning = "none";
+    context.letterSpacing = `${cellWidth - context.measureText("M").width}px`;
+  }
   context.fillStyle = fixedColor;
   for (let row = 0; row < rows; row++) {
     const y = Math.min((row + 0.5) * cellHeight, gridHeight - 0.5);
     if (y < top || y >= top + imageHeight) continue;
+    const characters = batchRows ? Array(cols).fill(" ") : null;
+    let hasCharacters = false;
     for (let col = 0; col < cols; col++) {
       const x = (col + 0.5) * cellWidth;
       if (x < left || x >= left + imageWidth) continue;
@@ -245,9 +264,19 @@ function renderFrame() {
       if (invert.checked) light = 255 - light;
       const index = Math.min(ramp.length - 1, Math.floor(light * ramp.length / 256));
       if (index === 0) continue;
-      if (tone.value === "color") context.fillStyle = `rgb(${r}, ${g}, ${b})`;
-      context.fillText(ramp[index], col * cellWidth, row * cellHeight);
+      if (characters) {
+        characters[col] = ramp[index];
+        hasCharacters = true;
+      } else {
+        if (tone.value === "color") context.fillStyle = `rgb(${r}, ${g}, ${b})`;
+        context.fillText(ramp[index], col * cellWidth, row * cellHeight);
+      }
     }
+    if (hasCharacters) context.fillText(characters.join(""), 0, row * cellHeight);
+  }
+  if (batchRows) {
+    context.letterSpacing = "0px";
+    context.fontKerning = "auto";
   }
 }
 
@@ -256,14 +285,10 @@ function animate(time) {
     animation = null;
     return;
   }
+  const frameInterval = 1000 / Number(videoFps.value);
   if (time - lastFrame >= frameInterval - 0.5) {
     renderFrame();
     lastFrame += Math.max(1, Math.floor((time - lastFrame + 0.5) / frameInterval)) * frameInterval;
-  }
-  if (recording) {
-    const percent = Math.min(100, Math.round(video.currentTime / video.duration * 100));
-    $("progress").value = percent;
-    $("progress-label").textContent = `Recording your video… ${percent}%`;
   }
   scheduleAnimation();
 }
@@ -273,7 +298,6 @@ async function togglePlayback() {
   try {
     if (video.paused) {
       if (video.ended) video.currentTime = 0;
-      if (audioContext) await audioContext.resume();
       await video.play();
     } else {
       video.pause();
@@ -306,102 +330,86 @@ function downloadImage() {
   }, "image/png");
 }
 
-function seekToStart() {
-  if (video.currentTime === 0) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const cleanup = () => {
-      video.removeEventListener("seeked", onSeeked);
-      video.removeEventListener("error", onError);
-    };
-    const onSeeked = () => { cleanup(); resolve(); };
-    const onError = () => { cleanup(); reject(new Error("Could not seek to the beginning of the video.")); };
-    video.addEventListener("seeked", onSeeked, { once: true });
-    video.addEventListener("error", onError, { once: true });
-    video.currentTime = 0;
-  });
-}
-
 async function exportVideo() {
-  if (!window.MediaRecorder || !canvas.captureStream || !window.AudioContext) {
-    showMessage("Video export with audio isn't supported in this browser. Try a recent version of Chrome or Edge.");
-    return;
-  }
-  const format = videoFormat.value;
-  const mimeType = supportedVideoType(format);
-  if (!mimeType) {
-    showMessage(`This browser cannot record ${format.toUpperCase()} video with audio. Try another format or browser.`);
+  if (!window.Mediabunny || !window.VideoEncoder || !window.VideoDecoder) {
+    showMessage("Frame-by-frame video export isn't supported here. Use a recent Chrome or Edge over HTTPS or localhost.");
     return;
   }
 
-  let stream;
-  let audioDestination;
-  let recorder;
+  const { Input, BlobSource, ALL_FORMATS, Output, BufferTarget, WebMOutputFormat, Mp4OutputFormat, Conversion, Quality } = window.Mediabunny;
+  const format = videoFormat.value;
+  let input;
   let failed = false;
   cancelRequested = false;
+  recording = { conversion: null };
+  updateControls();
+  $("progress").value = 0;
+  $("progress-label").textContent = "Preparing your video…";
+  $("status-title").textContent = "CREATING YOUR VIDEO";
+  $("status-detail").textContent = "Processing every output frame. Keep this tab open.";
+  showMessage("");
   try {
-    if (!audioContext) {
-      audioContext = new AudioContext();
-      audioSource = audioContext.createMediaElementSource(video);
-      audioSource.connect(audioContext.destination);
-    }
-    const resumeAudio = audioContext.resume();
-    audioDestination = audioContext.createMediaStreamDestination();
-    audioSource.connect(audioDestination);
-    stream = canvas.captureStream(30);
-    for (const track of audioDestination.stream.getAudioTracks()) stream.addTrack(track);
-    if (!stream.getAudioTracks().length) throw new Error("The browser could not capture audio.");
-    const videoBitsPerSecond = Math.max(6000000, Math.min(20000000, canvas.width * canvas.height * 5));
-    recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond, audioBitsPerSecond: 192000 });
-    recording = recorder;
-    updateControls();
-    $("progress").value = 0;
-    $("progress-label").textContent = "Preparing your video…";
-    $("status-title").textContent = "RECORDING YOUR VIDEO";
-    $("status-detail").textContent = "Export runs in real time. Keep this tab open.";
-    showMessage("");
     video.pause();
-    await resumeAudio;
-    await seekToStart();
+    renderFrame();
+    const bitrate = Math.max(12000000, Math.min(40000000, canvas.width * canvas.height * 8));
+    input = new Input({ source: new BlobSource(media.file), formats: ALL_FORMATS });
+    const output = new Output({
+      format: format === "mp4" ? new Mp4OutputFormat() : new WebMOutputFormat(),
+      target: new BufferTarget()
+    });
+    const conversion = await Conversion.init({
+      input,
+      output,
+      tracks: "primary",
+      video: {
+        frameRate: Number(videoFps.value),
+        codec: format === "mp4" ? "avc" : undefined,
+        quality: new Quality({ bitrate }),
+        processedWidth: canvas.width,
+        processedHeight: canvas.height,
+        process: (frame) => {
+          renderFrame(frame);
+          return canvas;
+        }
+      },
+      audio: { codec: format === "mp4" ? "aac" : "opus" }
+    });
+    recording.conversion = conversion;
+    if (cancelRequested) {
+      await conversion.cancel();
+      $("status-detail").textContent = "Video export canceled.";
+      return;
+    }
+    const discarded = conversion.discardedTracks.filter((item) => item.reason !== "discarded_by_user");
+    if (!conversion.isValid || discarded.length || !conversion.utilizedTracks.some((track) => track.type === "video")) {
+      const reasons = discarded.map((item) => `${item.track.type}: ${item.reason}`).join(", ");
+      throw new Error(`This browser cannot convert this video and its audio to ${format.toUpperCase()}${reasons ? ` (${reasons})` : ""}. Try another format or browser.`);
+    }
+    conversion.onProgress = (progress) => {
+      const percent = Math.min(100, Math.round(progress * 100));
+      $("progress").value = percent;
+      $("progress-label").textContent = `Creating your video… ${percent}%`;
+    };
+    await conversion.execute();
     if (cancelRequested) {
       $("status-detail").textContent = "Video export canceled.";
       return;
     }
-    renderFrame();
-
-    const chunks = [];
-    const finished = new Promise((resolve, reject) => {
-      recorder.addEventListener("dataavailable", (event) => {
-        if (event.data.size) chunks.push(event.data);
-      });
-      recorder.addEventListener("stop", resolve, { once: true });
-      recorder.addEventListener("error", (event) => reject(event.error || new Error("Video recording failed.")), { once: true });
-    });
-    recorder.start();
-    try {
-      await video.play();
-    } catch (error) {
-      recorder.stop();
-      await finished;
-      throw error;
-    }
-    await finished;
-    if (!cancelRequested) {
-      if (!chunks.length) throw new Error("The browser produced an empty video.");
-      downloadBlob(new Blob(chunks, { type: mimeType }), `${fileName}-ascii.${format}`);
-      $("status-detail").textContent = `Your ${format === "mp4" ? "MP4" : "WebM"} download has started.`;
-    } else {
-      $("status-detail").textContent = "Video export canceled.";
-    }
+    if (!output.target.buffer || !output.target.buffer.byteLength) throw new Error("The browser produced an empty video.");
+    downloadBlob(new Blob([output.target.buffer], { type: `video/${format}` }), `${fileName}-ascii.${format}`);
+    $("status-detail").textContent = `Your ${format === "mp4" ? "MP4" : "WebM"} download has started.`;
   } catch (error) {
-    failed = true;
-    showMessage(`Could not export video: ${error.message}`);
-    $("status-detail").textContent = "Try another video or a recent version of Chrome or Edge.";
+    if (cancelRequested && error instanceof window.Mediabunny.ConversionCanceledError) {
+      $("status-detail").textContent = "Video export canceled.";
+    } else {
+      failed = true;
+      showMessage(`Could not export video: ${error.message}`);
+      $("status-detail").textContent = "Try another video, format, or a recent version of Chrome or Edge.";
+    }
   } finally {
-    video.pause();
-    if (recorder && recorder.state !== "inactive") recorder.stop();
-    if (stream) stream.getTracks().forEach((track) => track.stop());
-    if (audioDestination && audioSource) audioSource.disconnect(audioDestination);
+    if (input) input.dispose();
     recording = null;
+    renderFrame();
     $("status-title").textContent = failed ? "EXPORT DIDN'T FINISH" : "LOOKING GOOD";
     updateControls();
   }
@@ -425,6 +433,20 @@ for (const name of ["dragleave", "drop"]) {
 }
 dropzone.addEventListener("drop", (event) => loadFile(event.dataTransfer.files[0]));
 $("remove").addEventListener("click", clearMedia);
+$("zoom-out").addEventListener("click", () => {
+  zoomIndex = Math.max(0, zoomIndex - 1);
+  updatePreviewZoom();
+});
+$("zoom-in").addEventListener("click", () => {
+  zoomIndex = Math.min(zoomLevels.length - 1, zoomIndex + 1);
+  updatePreviewZoom();
+});
+$("zoom-reset").addEventListener("click", () => {
+  zoomIndex = 0;
+  canvasViewport.scrollLeft = 0;
+  canvasViewport.scrollTop = 0;
+  updatePreviewZoom();
+});
 playButton.addEventListener("click", togglePlayback);
 downloadButton.addEventListener("click", () => {
   showMessage("");
@@ -433,8 +455,9 @@ downloadButton.addEventListener("click", () => {
 });
 $("cancel").addEventListener("click", () => {
   cancelRequested = true;
-  video.pause();
-  if (recording && recording.state !== "inactive") recording.stop();
+  if (recording && recording.conversion) {
+    recording.conversion.cancel().catch((error) => showMessage(`Could not cancel export: ${error.message}`));
+  }
 });
 for (const control of [frameRatio, frameFit, density, contrast, tone, invert]) {
   control.addEventListener("input", () => {
@@ -446,7 +469,7 @@ for (const control of [frameRatio, frameFit, density, contrast, tone, invert]) {
 video.addEventListener("play", () => {
   $("play-icon").textContent = "Ⅱ";
   $("play-label").textContent = "Pause";
-  lastFrame = performance.now() - frameInterval;
+  lastFrame = performance.now() - 1000 / Number(videoFps.value);
   if (animation === null) scheduleAnimation();
 });
 video.addEventListener("pause", () => {
@@ -456,12 +479,4 @@ video.addEventListener("pause", () => {
 });
 video.addEventListener("ended", () => {
   renderFrame();
-  if (recording && recording.state !== "inactive") recording.stop();
-});
-video.addEventListener("error", () => {
-  if (recording && recording.state !== "inactive") {
-    showMessage("The video could not be decoded during export.");
-    cancelRequested = true;
-    recording.stop();
-  }
 });
